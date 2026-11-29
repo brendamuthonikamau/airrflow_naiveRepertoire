@@ -14,7 +14,9 @@ process COLLAPSE_DUPLICATES {
     tuple val(meta), path(tabs) // tuple [val(meta), sequence tsv in AIRR format ]
 
     output:
-    tuple val(meta), path("*/*/*collapse-pass.tsv"), emit: tab // sequence tsv in AIRR format
+    // tuple val(meta), path("*/*/*collapse-pass.tsv"), emit: tab // sequence tsv in AIRR format
+
+    tuple val(meta), path("${meta.id}_collapse-pass.tsv"), emit: tab
     path("*_command_log.txt"), emit: logs //process logs
     path "*_report"
     path "versions.yml" , emit: versions
@@ -30,6 +32,10 @@ process COLLAPSE_DUPLICATES {
         'outname'='${meta.id}',\\
         'log'='${meta.id}_collapse_command_log'))"
 
+    
+    # Find and rename the output file to remove duplicate name
+    find enchantr -name "*collapse-pass.tsv" -exec cp {} ${meta.id}_collapse-pass.tsv \\;
+    
     cp -r enchantr ${meta.id}_collapse_report && rm -r enchantr
 
     echo "${task.process}": > versions.yml

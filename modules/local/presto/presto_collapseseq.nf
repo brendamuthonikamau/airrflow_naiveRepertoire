@@ -13,6 +13,7 @@ process PRESTO_COLLAPSESEQ {
 
     output:
     tuple val(meta), path("*_collapse-unique.fastq") , emit: reads
+    tuple val(meta), path("*_collapse-unique.fasta") , emit: reads_fasta  // NEW OUTPUT Brenda
     path("*_command_log.txt") , emit: logs
     path("*_table.tab")
     path("versions.yml"), emit: versions
@@ -25,6 +26,10 @@ process PRESTO_COLLAPSESEQ {
     """
     CollapseSeq.py -s $reads $args --outname ${meta.id} --log ${meta.id}.log > ${meta.id}_command_log.txt
     ParseLog.py -l ${meta.id}.log $args2
+
+     # Convert FASTQ to FASTA for direct use in VDJ_ANNOTATION - added by Brenda
+    awk 'NR%4==1 {sub(/^@/, ">"); print} NR%4==2 {print}' ${meta.id}_collapse-unique.fastq > ${meta.id}_collapse-unique.fasta
+
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

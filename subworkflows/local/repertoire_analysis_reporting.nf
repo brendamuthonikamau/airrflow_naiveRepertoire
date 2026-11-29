@@ -16,6 +16,7 @@ workflow REPERTOIRE_ANALYSIS_REPORTING {
     ch_presto_splitseq_logs
     ch_input_check_logs
     ch_reassign_logs
+    ch_novel_allele_logs 
     ch_changeo_makedb_logs
     ch_vdj_annotation_logs
     ch_bulk_qc_and_filter_logs

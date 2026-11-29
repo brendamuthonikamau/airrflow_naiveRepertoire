@@ -9,3 +9,10 @@ testing*
 null/
 .nf-test
 .nf-test.log
+job.*
+orgdb/
+output*/
+nf_coreairr.sh
+.vscode/
+true/
+commands.txt

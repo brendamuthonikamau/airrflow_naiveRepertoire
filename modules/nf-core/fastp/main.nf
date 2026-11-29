@@ -3,10 +3,14 @@ process FASTP {
     label 'process_medium'
 
     conda "${moduleDir}/environment.yml"
+    // container "${ workflow.containerEngine == 'singularity' && !task.ext.singularity_pull_docker_container ?
+    //     'https://depot.galaxyproject.org/singularity/fastp:0.23.4--h5f740d0_0' :
+    //     'biocontainers/fastp:0.23.4--h5f740d0_0' }"
+
     container "${ workflow.containerEngine == 'singularity' && !task.ext.singularity_pull_docker_container ?
         'https://depot.galaxyproject.org/singularity/fastp:0.23.4--h5f740d0_0' :
-        'biocontainers/fastp:0.23.4--h5f740d0_0' }"
-
+        'oras://community.wave.seqera.io/library/fastp:0.23.4--5be490320926fc2d' }"
+       
     input:
     tuple val(meta), path(reads)
     path  adapter_fasta

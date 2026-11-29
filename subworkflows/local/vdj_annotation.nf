@@ -85,6 +85,7 @@ workflow VDJ_ANNOTATION {
     emit:
     versions = ch_versions
     repertoire = ADD_META_TO_TAB.out.tab
+    novel_allele_input = ADD_META_TO_TAB.out.tab  //Brenda
     reference_fasta = ch_reference_fasta
     reference_igblast = ch_igblast
     changeo_makedb_logs = ch_assignment_logs

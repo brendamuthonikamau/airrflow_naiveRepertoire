@@ -42,7 +42,8 @@ process CLONAL_ASSIGNMENT {
 
     script:
     def args = task.ext.args ? asString(task.ext.args) : ''
-    def thr = threshold.join("")
+    // def thr = threshold.join("")
+    def thr = threshold ? threshold.join("") : params.clonal_threshold
     def input = ""
     if (repertoires_samplesheet) {
         input = repertoires_samplesheet
@@ -50,6 +51,16 @@ process CLONAL_ASSIGNMENT {
         input = tabs.join(',')
     }
     """
+    # Fix IMGT filename convention so dowser::readIMGT() recognizes IGH
+    # Idempotent and set -e safe: safe to run on every retry
+    if [ -d "${reference_fasta}/human/vdj" ]; then
+        cd "${reference_fasta}/human/vdj"
+        if [ -f imgt_human_ig_v.fasta ]; then mv imgt_human_ig_v.fasta imgt_human_IGHV.fasta; fi
+        if [ -f imgt_human_ig_d.fasta ]; then mv imgt_human_ig_d.fasta imgt_human_IGHD.fasta; fi
+        if [ -f imgt_human_ig_j.fasta ]; then mv imgt_human_ig_j.fasta imgt_human_IGHJ.fasta; fi
+        cd -
+    fi
+    
     Rscript -e "enchantr::enchantr_report('clonal_assignment', \\
                                         report_params=list('input'='${input}', \\
                                         'imgt_db'='${reference_fasta}', \\

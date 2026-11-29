@@ -564,6 +564,7 @@ workflow PRESTO_UMI {
             )
             ch_versions = ch_versions.mix(PRESTO_COLLAPSESEQ_UMI.out.versions)
             ch_collapsed = PRESTO_COLLAPSESEQ_UMI.out.reads
+            ch_collapsed_fasta = PRESTO_COLLAPSESEQ_UMI.out.reads_fasta  // FASTA for direct output Brenda
             ch_collapse_logs = PRESTO_COLLAPSESEQ_UMI.out.logs
         }
     }
@@ -575,13 +576,17 @@ workflow PRESTO_UMI {
     ch_versions = ch_versions.mix(PRESTO_PARSEHEADERS_METADATA_UMI.out.versions)
 
     // Filter out sequences with less than 2 representative duplicates with different UMIs
-    PRESTO_SPLITSEQ_UMI (
-        PRESTO_PARSEHEADERS_METADATA_UMI.out.reads
-    )
-    ch_versions = ch_versions.mix(PRESTO_SPLITSEQ_UMI.out.versions)
+     PRESTO_SPLITSEQ_UMI (
+         PRESTO_PARSEHEADERS_METADATA_UMI.out.reads
+     )
+     ch_versions = ch_versions.mix(PRESTO_SPLITSEQ_UMI.out.versions)
+ 
 
     emit:
-    fasta = PRESTO_SPLITSEQ_UMI.out.fasta
+    //  fasta = PRESTO_SPLITSEQ_UMI.out.fasta
+
+    // added by Brenda 
+    fasta = ch_collapsed_fasta
     versions = ch_versions
     fastp_reads_json = FASTP.out.json.collect{ meta,json -> json }
     fastp_reads_html = FASTP.out.html.collect{ meta,html -> html }

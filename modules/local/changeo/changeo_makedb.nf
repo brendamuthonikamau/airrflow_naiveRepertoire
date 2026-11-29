@@ -16,16 +16,18 @@ process CHANGEO_MAKEDB {
 
     output:
     tuple val(meta), path("*db-pass.tsv"), emit: tab //sequence table in AIRR format
+    tuple val(meta), path("*db-fail.tsv"), emit: fail // ADDED: output failed sequences
     path("*_command_log.txt"), emit: logs //process logs
     path "versions.yml" , emit: versions
 
     script:
     def args = task.ext.args ?: ''
-    def partial = meta.species.toLowerCase()=='mouse' && meta.locus.toLowerCase()=='tr'  ? '--partial' : ''
+    def partial = meta.species.toLowerCase()=='mouse' && meta.locus.toLowerCase()=='tr' || (meta.species.toLowerCase()=='human' && meta.locus.toLowerCase() in ['igh', 'igk', 'igl']) ? '--partial' : ''
     """
     MakeDb.py igblast -i $igblast -s $reads -r \\
     ${reference_fasta}/${meta.species.toLowerCase()}/vdj/ \\
     $args $partial \\
+    --failed \
     --outname ${meta.id} > ${meta.id}_makedb_command_log.txt
 
     cat <<-END_VERSIONS > versions.yml

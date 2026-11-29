@@ -29,6 +29,11 @@ ch_report_logo_img  = Channel.fromPath(params.report_logo_img, checkIfExists: tr
 */
 
 include { CHANGEO_CONVERTDB_FASTA as CHANGEO_CONVERTDB_FASTA_FROM_AIRR } from '../modules/local/changeo/changeo_convertdb_fasta'
+include { NOVEL_ALLELE } from '../modules/local/changeo/novel_allele'
+include { HAPLOTYPING } from '../modules/local/haplotyping'
+include { MERGE_REPLICATES } from '../modules/local/merge_replicates'
+include { COMBINED_DELETION } from '../modules/local/combined_deletion'
+// include { CHANGEO_CREATEGERMLINES as CHANGEO_CREATEGERMLINES_CORRECTED } from '../modules/local/changeo/changeo_creategermlines'   // BRENDA
 
 //
 // SUBWORKFLOW: Consisting of a mix of local and nf-core/modules
@@ -246,10 +251,32 @@ workflow AIRRFLOW {
         ch_repertoires_after_qc = ch_bulk_filtered
                                         .mix(SINGLE_CELL_QC_AND_FILTERING.out.repertoires)
 
+        // ============ MERGE REPLICATES ============
+        if (params.merge_replicates) {
+            // Group by subject_id and emit as tuple
+            ch_grouped = ch_bulk_filtered
+                .map { meta, file -> [meta.subject_id, file] }
+                .groupTuple()
+                .map { subject_id, files -> 
+                    tuple(subject_id, files)
+                }
+            
+            // Merge files for each subject (passes 2 arguments)
+            MERGE_REPLICATES(ch_grouped) 
+            
+            // Prepare for clonal analysis
+            ch_for_clonal = MERGE_REPLICATES.out.merged_tsv.map { file ->
+                def subject_id = file.baseName.replace('_merged', '')
+                [ [id: subject_id, subject_id: subject_id, single_cell: 'false'], file ]
+            }
+        } else {
+            ch_for_clonal = ch_bulk_filtered
+        }
+// ============ END MERGE REPLICATES ==========
         // Clonal analysis
         if (!params.skip_clonal_analysis) {
             CLONAL_ANALYSIS(
-                ch_repertoires_after_qc,
+                ch_for_clonal,
                 VDJ_ANNOTATION.out.reference_fasta.collect(),
                 ch_report_logo_img.collect().ifEmpty([])
             )
@@ -264,7 +291,61 @@ workflow AIRRFLOW {
             )
             ch_versions = ch_versions.mix( TRANSLATE_EMBED.out.versions )
         }
+        
+        // ==================== NOVEL ALLELE DETECTION ==================== added by Brenda
+        if (params.run_novel_allele) {
+            NOVEL_ALLELE(
+                CLONAL_ANALYSIS.out.repertoire,  // Now uses filtered, QC-passed sequences
+                Channel.value(file(params.v_germline_fasta))
+            )
+            ch_versions = ch_versions.mix(NOVEL_ALLELE.out.versions)
+            ch_novel_allele_logs = NOVEL_ALLELE.out.logs.collect().ifEmpty([])
 
+            ch_corrected_with_germline = NOVEL_ALLELE.out.corrected_tsv.map { meta, file -> file }
+        } else {
+            ch_novel_allele_logs = Channel.empty()
+        }
+            // ============ SECOND CREATEGERMLINES (adds germline columns to corrected TSV) ============
+        //     CHANGEO_CREATEGERMLINES_CORRECTED(
+        //         NOVEL_ALLELE.out.corrected_tsv,
+        //         VDJ_ANNOTATION.out.reference_fasta
+        //     )
+        //     ch_versions = ch_versions.mix(CHANGEO_CREATEGERMLINES_CORRECTED.out.versions)
+            
+        //     // Use this for haplotyping - extract just the file path
+        //     ch_corrected_with_germline = CHANGEO_CREATEGERMLINES_CORRECTED.out.tab.map { meta, file -> file }
+        // } else {
+        //     ch_novel_allele_logs = Channel.empty()
+        //     ch_corrected_with_germline = Channel.empty()
+        // }
+        
+        // ==================== END NOVEL ALLELE DETECTION ====================
+
+        // ==================== STEP 8: HAPLOTYPING (uses corrected TSV from NOVEL_ALLELE) ====================
+        if (params.run_haplotyping) {
+            HAPLOTYPING(
+                ch_corrected_with_germline, 
+                Channel.value(file(params.v_germline_fasta)),
+                Channel.value(file(params.d_germline_fasta)),
+                NOVEL_ALLELE.out.novel_csv.map { meta, file -> file }
+            )
+            ch_versions = ch_versions.mix(HAPLOTYPING.out.versions)
+            ch_haplotyping_logs = HAPLOTYPING.out.logs.collect().ifEmpty([])
+        } else {
+            ch_haplotyping_logs = Channel.empty()
+        }
+
+        // After HAPLOTYPING completes (collect all outputs)
+        if (params.run_haplotyping && params.combined_deletion) {
+            // Collect all haplotyped CSV files
+            ch_all_haplotyped = HAPLOTYPING.out.haplotyped_data.collect()
+            
+            // Run combined deletion analysis
+            COMBINED_DELETION(ch_all_haplotyped)
+            ch_versions = ch_versions.mix(COMBINED_DELETION.out.versions)
+        }
+
+        
         if (!params.skip_report){
             ch_all_repertoires_after_qc = ch_repertoires_after_qc
                 .map { it -> it[1] }
@@ -283,6 +364,7 @@ workflow AIRRFLOW {
                 ch_presto_splitseq_logs.collect().ifEmpty([]),
                 ch_input_check_logs.collect().ifEmpty([]),
                 ch_reassign_logs.collect().ifEmpty([]),
+                ch_novel_allele_logs,  // Brenda
                 VDJ_ANNOTATION.out.changeo_makedb_logs.collect().ifEmpty([]),
                 VDJ_ANNOTATION.out.logs.collect().ifEmpty([]),
                 BULK_QC_AND_FILTER.out.logs.collect().ifEmpty([]),
